@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sträckkarta – schakt / borrning / befintlig</title>
+<meta name="description" content="Rita och klassificera sträckor för schakt, borrning och befintlig – på OpenStreetMap, satellit eller Lantmäteriets kartor. Importera och exportera KML, KMZ och Shapefile.">
+<meta property="og:title" content="Sträckkarta – schakt / borrning / befintlig">
+<meta property="og:description" content="Rita sträckor på kartan, välj schakt, borrning eller befintlig, och exportera till KML, KMZ eller Shapefile.">
+<meta property="og:image" content="https://strackkarta.pages.agenthotel.app/preview.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://strackkarta.pages.agenthotel.app/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --schakt:#e07a2b; --borrning:#2f7fd0; --befintlig:#8a94a6; --bg:#10151f; --panel:#182030; --line:#2c3850; --txt:#e8eefc; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); overflow:hidden; }
+  #app { display:flex; height:100%; }
+  #side { width:340px; min-width:340px; background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; }
+  #side h1 { font-size:15px; margin:0; padding:12px 14px; border-bottom:1px solid var(--line); letter-spacing:.3px; }
+  #side h1 small { display:block; font-weight:400; color:#8fa0bf; font-size:11px; margin-top:2px; }
+  .bar { display:flex; gap:6px; padding:10px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  button { font:inherit; font-size:13px; padding:8px 11px; border-radius:8px; border:1px solid #33425f; background:#22304a; color:var(--txt); cursor:pointer; }
+  button:hover { background:#2a3b5a; }
+  button.primary { background:#2f7fd0; border-color:#2f7fd0; }
+  button.warn { background:#7a2f2f; border-color:#7a2f2f; }
+  button:disabled { opacity:.45; cursor:default; }
+  .filters { display:flex; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); font-size:12px; flex-wrap:wrap; }
+  .filters label { display:flex; align-items:center; gap:5px; cursor:pointer; }
+  .dot { width:10px; height:10px; border-radius:50%; display:inline-block; }
+
+  .bgbox { padding:8px 12px; border-bottom:1px solid var(--line); font-size:12px; display:flex; flex-direction:column; gap:6px; }
+  .bgbox select, .bgbox input[type=text], .bgbox input[type=password] {
+    width:100%; font:inherit; font-size:12px; padding:6px; border-radius:6px; border:1px solid #33425f; background:#0f1725; color:#e8eefc; margin-top:3px;
+  }
+  .bgbox label { display:block; color:#9fb0cc; }
+  .bgbox .row { display:flex; gap:6px; align-items:center; }
+  .bgbox .chk { display:flex; align-items:center; gap:6px; color:#dbe4f4; cursor:pointer; }
+  .bgbox .hint { color:#7f8ea8; font-size:11px; line-height:1.35; }
+  #list { flex:1; overflow:auto; padding:8px; }
+  .item { border:1px solid var(--line); border-radius:10px; padding:9px 10px; margin-bottom:8px; background:#141c2b; cursor:pointer; }
+  .item.sel { border-color:#4f8fe0; box-shadow:0 0 0 1px #4f8fe0 inset; }
+  .item .top { display:flex; align-items:center; gap:7px; }
+  .item .name { font-weight:600; font-size:13px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item .meta { font-size:11px; color:#8fa0bf; margin-top:3px; }
+  .badge { font-size:10px; padding:2px 6px; border-radius:999px; color:#0d1220; font-weight:700; }
+  .item .acts { display:flex; gap:6px; margin-top:7px; }
+  .item .acts button { padding:4px 8px; font-size:12px; }
+  #summary { padding:10px 12px; border-top:1px solid var(--line); font-size:12px; color:#9fb0cc; }
+  #map { flex:1; }
+  #hint { position:absolute; left:50%; top:14px; transform:translateX(-50%); background:rgba(16,21,31,.92); border:1px solid #33425f;
+          padding:8px 14px; border-radius:999px; font-size:13px; z-index:1000; display:none; }
+  #hint.show { display:block; }
+
+  #svPanel { position:absolute; right:14px; bottom:14px; width:min(520px,46vw); background:var(--panel); border:1px solid var(--line);
+             border-radius:12px; overflow:hidden; display:none; z-index:1200; box-shadow:0 10px 30px rgba(0,0,0,.45); }
+  #svPanel.show { display:block; }
+  #svPanel .head { display:flex; align-items:center; gap:8px; padding:8px 10px; font-size:12px; border-bottom:1px solid var(--line); }
+  #svPanel .head b { flex:1; font-weight:600; }
+  #svPanel iframe { width:100%; height:260px; border:0; display:block; background:#000; }
+  #svPanel .ctrl { display:flex; align-items:center; gap:8px; padding:8px 10px; font-size:12px; color:#9fb0cc; }
+  #svPanel .ctrl input[type=range] { flex:1; }
+  #svPanel button { padding:4px 9px; font-size:12px; }
+  @media (max-width:760px) { #svPanel { width:calc(100% - 20px); right:10px; bottom:10px; } #svPanel iframe { height:220px; } }
+  .leaflet-popup-content { font-size:13px; }
+  .leaflet-popup-content input, .leaflet-popup-content select, .leaflet-popup-content textarea {
+    width:100%; font:inherit; font-size:13px; padding:6px; border-radius:6px; border:1px solid #33425f; background:#0f1725; color:#e8eefc; margin-top:4px;
+  }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background:#182030; color:#e8eefc; }
+  @media (max-width:760px) {
+    #app { flex-direction:column; }
+    #side { width:100%; min-width:0; max-height:46%; border-right:none; border-bottom:1px solid var(--line); }
+    #map { height:54%; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="side">
+    <h1>Sträckkarta<small>schakt · borrning · befintlig</small></h1>
+    <div class="bar">
+      <button id="btnNew" class="primary">＋ Ny sträcka</button>
+      <button id="btnImport">Importera</button>
+      <button id="btnExport">Exportera</button>
+      <button id="btnFit">Visa allt</button>
+      <button id="btnSV">Street View</button>
+    </div>
+    <div class="filters">
+      <label><input type="checkbox" id="f-schakt" checked><span class="dot" style="background:var(--schakt)"></span>Schakt</label>
+      <label><input type="checkbox" id="f-borrning" checked><span class="dot" style="background:var(--borrning)"></span>Borrning</label>
+      <label><input type="checkbox" id="f-befintlig" checked><span class="dot" style="background:var(--befintlig)"></span>Befintlig</label>
+    </div>
+    <div class="bgbox">
+      <label>Kartläge
+        <select id="crsSel">
+          <option value="3857">Web Mercator (standard, alla baskartor)</option>
+          <option value="3006">SWEREF99 TM – Lantmäteriet (EPSG:3006)</option>
+        </select>
+      </label>
+      <label>Bakgrundskarta
+        <select id="baseSel">
+          <option value="osm">OpenStreetMap</option>
+          <option value="topo">OpenTopoMap (topografi)</option>
+          <option value="sat">Satellit (Esri)</option>
+          <option value="light">Ljus (CARTO)</option>
+          <option value="dark">Mörk (CARTO)</option>
+          <option value="none">Ingen bakgrund</option>
+          <option value="lmtopo">Lantmäteriet Topografi (kräver nyckel)</option>
+        </select>
+      </label>
+      <label class="chk"><input type="checkbox" id="fastChk"> Fastighetsgränser (Lantmäteriet)</label>
+      <div id="fastOpts" style="display:none">
+        <label>API-nyckel (Lantmäteriet)
+          <input type="password" id="lmKey" placeholder="Klistra in din API-nyckel" autocomplete="off">
+        </label>
+        <label>Visa
+          <select id="fastType">
+            <option value="linjer">Fastighetsgränser (linjer)</option>
+            <option value="ytor">Fastighetsområden (ytor)</option>
+            <option value="punkter">Gränspunkter</option>
+          </select>
+        </label>
+        <div class="hint">Hämtas direkt från Lantmäteriets öppna API (OGC API Features, Fastighetsindelning Direkt) för det område du tittar på. Nyckeln är gratis och klistras in här en gång.</div>
+      </div>
+      <label>Egen bakgrundskarta (XYZ-URL, valfritt)
+        <input type="text" id="customUrl" spellcheck="false" placeholder="https://.../{z}/{x}/{y}.png">
+      </label>
+    </div>
+    <div id="list"></div>
+    <div id="summary"></div>
+  </div>
+  <div id="map"></div>
+</div>
+<div id="hint"></div>
+<div id="svPanel">
+  <div class="head"><b id="svTitle">Street View</b><button id="svClose">✕</button></div>
+  <iframe id="svFrame" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+  <div class="ctrl" style="align-items:flex-start">
+    <canvas id="svRadar" width="150" height="150" style="border:1px solid var(--line);border-radius:8px;background:#0d1320;flex:0 0 auto"></canvas>
+    <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+    <span id="svPos">–</span>
+    <input type="range" id="svHead" min="0" max="359" value="0" step="1">
+    <span id="svDeg">0°</span>
+    <span style="font-size:11px;color:#7f8ea8">Radarn visar sträckorna runt punkten, roterade så att du tittar åt samma håll som i panoramat.</span>
+    </div>
+  </div>
+</div>
+<input type="file" id="fileIn" accept=".kml,.kmz,.zip,.shp" style="display:none">
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/proj4@2.11.0/dist/proj4.js"></script>
+<script src="https://unpkg.com/proj4leaflet@1.0.2/src/proj4leaflet.js"></script>
+<script>
+/* ============================================================
+   Sträckkarta – rita, klassificera och exportera sträckor
+   Typer: schakt (orange), borrning (blå), befintlig (grå)
+   Format: KML, KMZ, Shapefile (.zip med shp/shx/dbf/prj)
+   ============================================================ */
+
+const COLORS = { schakt: '#e07a2b', borrning: '#2f7fd0', befintlig: '#8a94a6' };
+const LABELS = { schakt: 'Schakt', borrning: 'Borrning', befintlig: 'Befintlig' };
+const STORE_KEY = 'strackkarta_v1';
+
+let state = { lines: [], nextId: 1, selected: null, mode: 'idle', draw: null, edit: null };
+let map, layerGroup, drawLayer, editLayer;
+
+/* ---------- lagring ---------- */
+function save() {
+  // rensa bort Leaflet-referenser innan JSON
+  const clean = state.lines.map(l => ({ id: l.id, name: l.name, type: l.type, note: l.note, pts: l.pts }));
+  localStorage.setItem(STORE_KEY, JSON.stringify({ lines: clean, nextId: state.nextId }));
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      state.lines = d.lines || [];
+      state.nextId = d.nextId || (state.lines.reduce((m, l) => Math.max(m, l.id), 0) + 1);
+    }
+  } catch (e) { console.warn('kunde inte läsa sparfil', e); }
+}
+
+/* ---------- geometri ---------- */
+function distM(a, b) {
+  const R = 6371000, toRad = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * toRad, dLon = (b[1] - a[1]) * toRad;
+  const la1 = a[0] * toRad, la2 = b[0] * toRad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function lineLength(pts) {
+  let s = 0;
+  for (let i = 1; i < pts.length; i++) s += distM(pts[i - 1], pts[i]);
+  return s;
+}
+function fmtLen(m) { return m >= 1000 ? (m / 1000).toFixed(2).replace('.', ',') + ' km' : Math.round(m) + ' m'; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+/* ---------- karta ---------- */
+const CRS3006 = (typeof L.Proj !== 'undefined') ? new L.Proj.CRS('EPSG:3006',
+  '+proj=utm +zone=33 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs', {
+    resolutions: [2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1, 0.5],
+    origin: [-1200000, 9000000],
+    bounds: L.bounds([-1200000, 5000000], [2600000, 9000000])
+  }) : null;
+let crsMode = '3857';
+
+function buildMap(mode) {
+  if (map) { try { map.remove(); } catch (e) {} }
+  const opts = { zoomControl: true, preferCanvas: false };
+  if (mode === '3006' && CRS3006) {
+    opts.crs = CRS3006;
+    map = L.map('map', opts).setView([62.0, 15.0], 2);
+  } else {
+    map = L.map('map', opts).setView([62.0, 15.0], 5);
+  }
+  layerGroup = L.layerGroup().addTo(map);
+  drawLayer = L.layerGroup().addTo(map);
+  editLayer = L.layerGroup().addTo(map);
+  map.on('click', e => { if (state.mode === 'draw') addDrawPoint(e.latlng); });
+  map.on('dblclick', e => { if (state.mode === 'draw') { addDrawPoint(e.latlng); finishDraw(); } });
+  setBasemap();
+  render();
+  if (document.getElementById('fastChk').checked) scheduleFast();
+  if (state.lines.length) fitAll();
+}
+
+function initMap() {
+  map = L.map('map', { zoomControl: true, preferCanvas: false }).setView([62.0, 15.0], 5);
+  /* bakgrundslager läggs på av initBgControls() */
+  layerGroup = L.layerGroup().addTo(map);
+  drawLayer = L.layerGroup().addTo(map);
+  editLayer = L.layerGroup().addTo(map);
+  map.on('click', e => { if (state.mode === 'draw') addDrawPoint(e.latlng); });
+  map.on('dblclick', e => { if (state.mode === 'draw') { addDrawPoint(e.latlng); finishDraw(); } });
+}
+
+/* ---------- bakgrundskartor ---------- */
+const BASEMAPS = {
+  osm:   { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '&copy; OpenStreetMap', max: 19 },
+  topo:  { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', attr: '&copy; OpenTopoMap (CC-BY-SA)', max: 17, sub: 'abc' },
+  sat:   { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr: '&copy; Esri, Maxar, Earthstar Geographics', max: 19 },
+  light: { url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png', attr: '&copy; CARTO &copy; OpenStreetMap', max: 19, sub: 'abcd' },
+  dark:  { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', attr: '&copy; CARTO &copy; OpenStreetMap', max: 19, sub: 'abcd' }
+};
+const FAST_URL_DEFAULT = '';  // klistra in Lantmäteriets WMTS-URL för fastighetsindelning
+let baseLayer = null;
+let bgPrefs = { base: 'osm', fast: false, key: '', opacity: 0.9, fastUrl: FAST_URL_DEFAULT, customUrl: '' };
+
+function loadBgPrefs() {
+  try { const p = JSON.parse(localStorage.getItem('strackkarta_bg') || 'null'); if (p) Object.assign(bgPrefs, p); } catch (e) {}
+}
+function saveBgPrefs() { localStorage.setItem('strackkarta_bg', JSON.stringify(bgPrefs)); }
+
+function setBasemap() {
+  if (baseLayer) { map.removeLayer(baseLayer); baseLayer = null; }
+  const sel = document.getElementById('baseSel');
+  const custom = (document.getElementById('customUrl').value || '').trim();
+  if (sel.value === 'lmtopo') {
+    const key = (document.getElementById('lmKey').value || '').trim();
+    if (!key) {
+      hint('Lantmäteriet Topografi kräver API-nyckel – visar OpenStreetMap så länge', 2600);
+      baseLayer = L.tileLayer(BASEMAPS.osm.url, { maxZoom: 19, attribution: BASEMAPS.osm.attr }).addTo(map);
+      if (baseLayer.bringToBack) baseLayer.bringToBack();
+      return;
+    }
+    const u = 'https://api.lantmateriet.se/open/topowebb-ccby/v1/wmts/token/' + encodeURIComponent(key) +
+              '/1.0.0/topowebb/3006/{z}/{y}/{x}.png';
+    baseLayer = L.tileLayer(u, { maxZoom: 13, attribution: 'Topografi: Lantmäteriet' }).addTo(map);
+    if (baseLayer.bringToBack) baseLayer.bringToBack();
+    if (fastLayer) fastLayer.bringToFront();
+    return;
+  }
+  if (custom && sel.value === 'custom') {
+    baseLayer = L.tileLayer(custom, { maxZoom: 21, attribution: 'Egen karta' }).addTo(map);
+  } else {
+    const b = BASEMAPS[sel.value];
+    if (b) {
+      const opts = { maxZoom: b.max, attribution: b.attr };
+      if (b.sub) opts.subdomains = b.sub;
+      baseLayer = L.tileLayer(b.url, opts).addTo(map);
+    } else {
+      // ingen bakgrund
+      baseLayer = L.tileLayer('', { maxZoom: 21, attribution: '' }).addTo(map);
+      document.getElementById('map').style.background = '#0d1320';
+    }
+  }
+  if (baseLayer && baseLayer.bringToBack) baseLayer.bringToBack();
+  if (fastLayer) fastLayer.bringToFront();
+}
+
+const FAST_API = 'https://api.lantmateriet.se/ogc-features/v1/fastighetsindelning/collections/';
+const FAST_COLL = { linjer: 'registerenhetsomradeslinjer', ytor: 'registerenhetsomradesytor', punkter: 'granspunkter' };
+let fastLayer = null, fastAbort = null, fastTimer = null;
+
+function fastStyle(feature) {
+  const t = document.getElementById('fastType').value;
+  if (t === 'ytor') return { color: '#c0392b', weight: 1, opacity: 0.85, fillColor: '#c0392b', fillOpacity: 0.06 };
+  if (t === 'punkter') return { color: '#c0392b', weight: 1, opacity: 0.9 };
+  return { color: '#c0392b', weight: 1.6, opacity: 0.9 };
+}
+function clearFast() { if (fastLayer) { map.removeLayer(fastLayer); fastLayer = null; } }
+
+async function loadFast() {
+  const on = document.getElementById('fastChk').checked;
+  bgPrefs.fast = on;
+  bgPrefs.key = (document.getElementById('lmKey').value || '').trim();
+  bgPrefs.fastType = document.getElementById('fastType').value;
+  saveBgPrefs();
+  if (!on) { clearFast(); return; }
+  const key = bgPrefs.key;
+  if (!key) { clearFast(); hint('Lägg in din Lantmäteriet-nyckel för att se fastighetsgränser', 2600); return; }
+  const type = bgPrefs.fastType || 'linjer';
+  const b = map.getBounds();
+  const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(6)).join(',');
+  const url = FAST_API + FAST_COLL[type] + '/items?bbox=' + bbox + '&limit=2000&f=json';
+  if (fastAbort) fastAbort.abort();
+  fastAbort = new AbortController();
+  try {
+    const r = await fetch(url, { headers: { ApiKey: key }, signal: fastAbort.signal });
+    if (!r.ok) {
+      clearFast();
+      hint(r.status === 401 || r.status === 403 ? 'Nyckeln avvisades av Lantmäteriet (' + r.status + ')' : 'Lantmäteriet svarade ' + r.status, 3000);
+      return;
+    }
+    const gj = await r.json();
+    clearFast();
+    fastLayer = L.geoJSON(gj, {
+      style: fastStyle,
+      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 2.5, color: '#c0392b', weight: 1, fillOpacity: 0.9 })
+    }).addTo(map);
+    if (fastLayer.bringToFront) fastLayer.bringToFront();
+    const n = (gj.features || []).length;
+    hint('Fastighetsgränser: ' + n + ' objekt', 1600);
+  } catch (err) {
+    if (err && err.name !== 'AbortError') hint('Kunde inte hämta gränser: ' + err.message, 3000);
+  }
+}
+
+function scheduleFast() {
+  if (!document.getElementById('fastChk').checked) return;
+  clearTimeout(fastTimer);
+  fastTimer = setTimeout(loadFast, 450);
+}
+
+function initBgControls() {
+  loadBgPrefs();
+  const sel = document.getElementById('baseSel');
+  sel.value = bgPrefs.base || 'osm';
+  document.getElementById('fastChk').checked = !!bgPrefs.fast;
+  document.getElementById('fastType').value = bgPrefs.fastType || 'linjer';
+  document.getElementById('lmKey').value = bgPrefs.key || '';
+  document.getElementById('customUrl').value = bgPrefs.customUrl || '';
+  document.getElementById('fastOpts').style.display = bgPrefs.fast ? 'block' : 'none';
+  const crsSel = document.getElementById('crsSel');
+  crsSel.value = bgPrefs.crs || '3857';
+  crsSel.onchange = () => {
+    bgPrefs.crs = crsSel.value; saveBgPrefs();
+    buildMap(crsSel.value);
+  };
+  sel.onchange = () => { bgPrefs.base = sel.value; saveBgPrefs(); setBasemap(); };
+  document.getElementById('customUrl').onchange = e => { bgPrefs.customUrl = e.target.value.trim(); saveBgPrefs(); setBasemap(); };
+  document.getElementById('fastChk').onchange = e => {
+    document.getElementById('fastOpts').style.display = e.target.checked ? 'block' : 'none';
+    loadFast();
+  };
+  document.getElementById('lmKey').onchange = loadFast;
+  document.getElementById('fastType').onchange = loadFast;
+  map.on('moveend', scheduleFast);
+  setBasemap();
+}
+
+/* ---------- rendering ---------- */
+function visible(l) {
+  const cb = document.getElementById('f-' + l.type);
+  return !cb || cb.checked;
+}
+function render() {
+  layerGroup.clearLayers();
+  state.lines.filter(visible).forEach(l => {
+    const pl = L.polyline(l.pts, {
+      color: COLORS[l.type] || '#ccc', weight: 5, opacity: l.id === state.selected ? 1 : 0.85,
+      dashArray: l.type === 'befintlig' ? '8 6' : null, lineCap: 'round'
+    }).addTo(layerGroup);
+    pl.on('click', ev => { L.DomEvent.stopPropagation(ev); selectLine(l.id); });
+    pl.bindTooltip(`${l.name || 'Namnlös'} · ${LABELS[l.type]} · ${fmtLen(lineLength(l.pts))}`, { sticky: true });
+    l._layer = pl;
+  });
+  renderList();
+  renderSummary();
+}
+function renderSummary() {
+  const vis = state.lines.filter(visible);
+  const tot = vis.reduce((s, l) => s + lineLength(l.pts), 0);
+  const by = {};
+  vis.forEach(l => { by[l.type] = (by[l.type] || 0) + lineLength(l.pts); });
+  const parts = Object.keys(by).map(k => `${LABELS[k]}: ${fmtLen(by[k])}`).join(' · ');
+  document.getElementById('summary').textContent =
+    `${vis.length} sträckor · totalt ${fmtLen(tot)}` + (parts ? ` — ${parts}` : '');
+}
+function renderList() {
+  const el = document.getElementById('list');
+  const vis = state.lines.filter(visible);
+  if (!vis.length) { el.innerHTML = '<div style="color:#7f8ea8;font-size:13px;padding:8px">Inga sträckor än. Tryck "Ny sträcka" och klicka på kartan.</div>'; return; }
+  el.innerHTML = vis.map(l => `
+    <div class="item ${l.id === state.selected ? 'sel' : ''}" data-id="${l.id}">
+      <div class="top">
+        <span class="dot" style="background:${COLORS[l.type]}"></span>
+        <span class="name">${esc(l.name || 'Namnlös')}</span>
+        <span class="badge" style="background:${COLORS[l.type]}">${LABELS[l.type]}</span>
+      </div>
+      <div class="meta">${fmtLen(lineLength(l.pts))} · ${l.pts.length} punkter${l.note ? ' · ' + esc(l.note).slice(0, 40) : ''}</div>
+      <div class="acts">
+        <button data-act="edit">Redigera</button>
+        <button data-act="zoom">Zooma</button>
+        <button data-act="del" class="warn">Ta bort</button>
+      </div>
+    </div>`).join('');
+  el.querySelectorAll('.item').forEach(node => {
+    const id = +node.dataset.id;
+    node.onclick = ev => {
+      const act = ev.target.dataset ? ev.target.dataset.act : null;
+      if (act === 'edit') startEdit(id);
+      else if (act === 'zoom') zoomTo(id);
+      else if (act === 'del') { if (confirm('Ta bort sträckan?')) { state.lines = state.lines.filter(x => x.id !== id); save(); render(); } }
+      else selectLine(id);
+    };
+  });
+}
+function selectLine(id) {
+  state.selected = id;
+  const l = state.lines.find(x => x.id === id);
+  if (l && l._layer) l._layer.openPopup();
+  render();
+  showLinePopup(l);
+}
+function zoomTo(id) {
+  const l = state.lines.find(x => x.id === id);
+  if (!l) return;
+  map.fitBounds(L.polyline(l.pts).getBounds().pad(0.3));
+  selectLine(id);
+}
+function showLinePopup(l) {
+  if (!l) return;
+  const html = `
+    <div style="min-width:220px">
+      <b>${esc(l.name || 'Namnlös')}</b>
+      <div style="margin-top:6px">Typ
+        <select id="pp-type">
+          <option value="schakt" ${l.type === 'schakt' ? 'selected' : ''}>Schakt</option>
+          <option value="borrning" ${l.type === 'borrning' ? 'selected' : ''}>Borrning</option>
+          <option value="befintlig" ${l.type === 'befintlig' ? 'selected' : ''}>Befintlig</option>
+        </select>
+      </div>
+      <div style="margin-top:6px">Namn<input id="pp-name" value="${esc(l.name || '')}"></div>
+      <div style="margin-top:6px">Anteckning<textarea id="pp-note" rows="2">${esc(l.note || '')}</textarea></div>
+      <div style="margin-top:8px;font-size:12px;color:#8fa0bf">Längd: ${fmtLen(lineLength(l.pts))}</div>
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+        <button id="pp-save" class="primary">Spara</button>
+        <button id="pp-edit">Redigera punkter</button>
+        <button id="pp-sv">Street View här</button>
+      </div>
+    </div>`;
+  if (l._layer) l._layer.bindPopup(html, { maxWidth: 300 }).openPopup();
+  setTimeout(() => {
+    const sv = document.getElementById('pp-save');
+    if (sv) sv.onclick = () => {
+      l.type = document.getElementById('pp-type').value;
+      l.name = document.getElementById('pp-name').value.trim();
+      l.note = document.getElementById('pp-note').value.trim();
+      save(); map.closePopup(); render();
+    };
+    const ed = document.getElementById('pp-edit');
+    if (ed) ed.onclick = () => { map.closePopup(); startEdit(l.id); };
+    const svBtn = document.getElementById('pp-sv');
+    if (svBtn) svBtn.onclick = () => {
+      const c = map.getCenter();
+      const n = nearestOnLine(l, c);
+      map.closePopup();
+      openStreetView(L.latLng(n.pt[0], n.pt[1]), n.heading, (l.name || 'Sträcka') + ' – Street View');
+    };
+  }, 50);
+}
+
+/* ---------- rita ny sträcka ---------- */
+function startDraw() {
+  state.mode = 'draw';
+  state.draw = { pts: [] };
+  drawLayer.clearLayers();
+  editLayer.clearLayers();
+  map.closePopup();
+  hint('Klicka på kartan för att lägga punkter. Dubbelklick eller "Klar" avslutar.');
+  document.getElementById('btnNew').textContent = '✓ Klar';
+  document.getElementById('btnNew').onclick = finishDraw;
+}
+function addDrawPoint(latlng) {
+  if (!state.draw) return;
+  state.draw.pts.push([latlng.lat, latlng.lng]);
+  drawLayer.clearLayers();
+  if (state.draw.pts.length > 1) {
+    L.polyline(state.draw.pts, { color: '#ffd84a', weight: 4, dashArray: '6 5' }).addTo(drawLayer);
+  }
+  state.draw.pts.forEach((p, i) => L.circleMarker(p, { radius: 4, color: '#ffd84a', fillOpacity: 1 }).addTo(drawLayer));
+}
+function finishDraw() {
+  if (!state.draw || state.draw.pts.length < 2) {
+    hint('Behöver minst två punkter.', 1600);
+    return;
+  }
+  const pts = state.draw.pts.slice();
+  const l = { id: state.nextId++, name: 'Sträcka ' + state.nextId, type: 'schakt', note: '', pts };
+  state.lines.push(l);
+  state.draw = null; state.mode = 'idle';
+  drawLayer.clearLayers();
+  document.getElementById('btnNew').textContent = '＋ Ny sträcka';
+  document.getElementById('btnNew').onclick = startDraw;
+  hideHint();
+  save(); render(); selectLine(l.id);
+}
+function cancelDraw() {
+  state.draw = null; state.mode = 'idle'; drawLayer.clearLayers();
+  document.getElementById('btnNew').textContent = '＋ Ny sträcka';
+  document.getElementById('btnNew').onclick = startDraw;
+  hideHint();
+}
+
+/* ---------- redigera punkter ---------- */
+function startEdit(id) {
+  const l = state.lines.find(x => x.id === id);
+  if (!l) return;
+  state.edit = { id };
+  state.mode = 'edit';
+  editLayer.clearLayers();
+  map.closePopup();
+  hint('Dra punkterna för att flytta. Dubbelklicka på linjen för att lägga till punkt. Tryck "Klar" när du är nöjd.');
+  l.pts.forEach((p, i) => {
+    const m = L.marker(p, { draggable: true, icon: L.divIcon({
+      className: '', html: `<div style="width:14px;height:14px;border-radius:50%;background:#ffd84a;border:2px solid #1b2438"></div>`,
+      iconSize: [14, 14], iconAnchor: [7, 7]
+    }) }).addTo(editLayer);
+    m.on('drag', e => {
+      const ll = e.target.getLatLng();
+      l.pts[i] = [ll.lat, ll.lng];
+      render();
+    });
+    m.on('dragend', () => { save(); render(); });
+  });
+  l._layer.on('dblclick', e => {
+    const ll = e.latlng;
+    // lägg in punkten närmast
+    let best = 0, bd = Infinity;
+    l.pts.forEach((p, i) => { const d = distM([ll.lat, ll.lng], p); if (d < bd) { bd = d; best = i; } });
+    const before = distM([ll.lat, ll.lng], l.pts[best]);
+    const after = best + 1 < l.pts.length ? distM([ll.lat, ll.lng], l.pts[best + 1]) : Infinity;
+    l.pts.splice(before < after ? best + 1 : best, 0, [ll.lat, ll.lng]);
+    save(); render(); startEdit(id);
+  });
+  document.getElementById('btnNew').textContent = '✓ Klar';
+  document.getElementById('btnNew').onclick = finishEdit;
+}
+function finishEdit() {
+  state.edit = null; state.mode = 'idle';
+  editLayer.clearLayers();
+  document.getElementById('btnNew').textContent = '＋ Ny sträcka';
+  document.getElementById('btnNew').onclick = startDraw;
+  hideHint(); save(); render();
+}
+
+/* ---------- hint ---------- */
+let hintTimer = null;
+function hint(txt, ms) {
+  const h = document.getElementById('hint');
+  h.textContent = txt; h.classList.add('show');
+  clearTimeout(hintTimer);
+  if (ms) hintTimer = setTimeout(() => h.classList.remove('show'), ms);
+}
+function hideHint() { document.getElementById('hint').classList.remove('show'); }
+
+/* ============================================================
+   Street View (Google Maps embed, ingen nyckel behövs)
+   ============================================================ */
+let svOpen = false, svPoint = null, svHeading = 0;
+
+function bearing(a, b) {
+  const toRad = Math.PI / 180, toDeg = 180 / Math.PI;
+  const y = Math.sin((b[1] - a[1]) * toRad) * Math.cos(b[0] * toRad);
+  const x = Math.cos(a[0] * toRad) * Math.sin(b[0] * toRad) -
+            Math.sin(a[0] * toRad) * Math.cos(b[0] * toRad) * Math.cos((b[1] - a[1]) * toRad);
+  return (Math.atan2(y, x) * toDeg + 360) % 360;
+}
+
+function svSrc(lat, lng, heading) {
+  return 'https://maps.google.com/maps?q=&layer=c&cbll=' + lat.toFixed(6) + ',' + lng.toFixed(6) +
+         '&cbp=12,' + Math.round(heading) + ',0,0,0&output=svembed';
+}
+
+function openStreetView(latlng, heading, title) {
+  svPoint = [latlng.lat, latlng.lng];
+  svHeading = (heading == null) ? 0 : heading;
+  svOpen = true;
+  const panel = document.getElementById('svPanel');
+  panel.classList.add('show');
+  document.getElementById('svTitle').textContent = title || 'Street View';
+  document.getElementById('svPos').textContent = svPoint[0].toFixed(5) + ', ' + svPoint[1].toFixed(5);
+  document.getElementById('svHead').value = Math.round(svHeading);
+  document.getElementById('svDeg').textContent = Math.round(svHeading) + '°';
+  document.getElementById('svFrame').src = svSrc(svPoint[0], svPoint[1], svHeading);
+  drawRadar();
+}
+function closeStreetView() {
+  svOpen = false;
+  document.getElementById('svPanel').classList.remove('show');
+  document.getElementById('svFrame').src = 'about:blank';
+}
+function svSetHeading(v) {
+  if (!svPoint) return;
+  svHeading = (v + 360) % 360;
+  document.getElementById('svDeg').textContent = Math.round(svHeading) + '°';
+  document.getElementById('svFrame').src = svSrc(svPoint[0], svPoint[1], svHeading);
+  drawRadar();
+}
+
+
+/* liten radar: ritar sträckorna runt punkten, roterade efter blickriktningen */
+function drawRadar() {
+  const cv = document.getElementById('svRadar');
+  if (!cv || !svPoint) return;
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  g.clearRect(0, 0, W, H);
+  const rangeM = 300;                    // radie i meter
+  const scale = (W / 2 - 6) / rangeM;
+  g.strokeStyle = 'rgba(120,150,200,0.25)';
+  g.beginPath(); g.arc(cx, cy, W / 2 - 6, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(cx, cy, (W / 2 - 6) / 2, 0, Math.PI * 2); g.stroke();
+  const latRad = svPoint[0] * Math.PI / 180;
+  const mPerDegLat = 111320, mPerDegLng = 111320 * Math.cos(latRad);
+  const rot = svHeading * Math.PI / 180;
+  const toXY = p => {
+    const dx = (p[1] - svPoint[1]) * mPerDegLng;      // öst
+    const dy = (p[0] - svPoint[0]) * mPerDegLat;      // nord
+    // rotera så blickriktningen pekar uppåt
+    const rx = dx * Math.cos(rot) - dy * Math.sin(rot);
+    const ry = dx * Math.sin(rot) + dy * Math.cos(rot);
+    return [cx + rx * scale, cy - ry * scale];
+  };
+  state.lines.filter(visible).forEach(l => {
+    g.strokeStyle = COLORS[l.type] || '#ccc';
+    g.lineWidth = l.id === state.selected ? 3 : 2;
+    g.beginPath();
+    let started = false;
+    l.pts.forEach(p => {
+      const dx = (p[1] - svPoint[1]) * mPerDegLng, dy = (p[0] - svPoint[0]) * mPerDegLat;
+      if (Math.hypot(dx, dy) > rangeM * 2) { started = false; return; }
+      const [x, y] = toXY(p);
+      if (!started) { g.moveTo(x, y); started = true; } else g.lineTo(x, y);
+    });
+    g.stroke();
+  });
+  // blickkon
+  g.fillStyle = 'rgba(255,216,74,0.25)';
+  g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, W / 2 - 6, -Math.PI / 2 - 0.45, -Math.PI / 2 + 0.45); g.closePath(); g.fill();
+  g.fillStyle = '#ffd84a';
+  g.beginPath(); g.arc(cx, cy, 3.5, 0, Math.PI * 2); g.fill();
+}
+
+/* närmaste punkt på en sträcka + riktning längs linjen */
+function nearestOnLine(l, latlng) {
+  const p = [latlng.lat, latlng.lng];
+  let best = null, bd = Infinity;
+  for (let i = 0; i < l.pts.length; i++) {
+    const d = distM(p, l.pts[i]);
+    if (d < bd) { bd = d; best = i; }
+  }
+  // riktning: mot nästa punkt (eller föregående om sista)
+  let heading = 0;
+  if (l.pts.length > 1) {
+    const a = l.pts[best], b = l.pts[Math.min(best + 1, l.pts.length - 1)];
+    heading = (a === b) ? bearing(l.pts[best - 1], a) : bearing(a, b);
+  }
+  return { pt: l.pts[best], heading, dist: bd };
+}
+
+/* ============================================================
+   KML / KMZ
+   ============================================================ */
+function toKML(lines) {
+  const styles = Object.keys(COLORS).map(t =>
+    `  <Style id="${t}"><LineStyle><color>${kmlColor(COLORS[t])}</color><width>4</width></LineStyle></Style>`).join('\n');
+  const body = lines.map(l => {
+    const coords = l.pts.map(p => `${p[1]},${p[0]},0`).join(' ');
+    return `    <Placemark>
+      <name>${esc(l.name || 'Namnlös')}</name>
+      <description>${esc((LABELS[l.type] || l.type) + (l.note ? ' – ' + l.note : ''))}</description>
+      <styleUrl>#${l.type}</styleUrl>
+      <ExtendedData><Data name="typ"><value>${esc(l.type)}</value></Data></ExtendedData>
+      <LineString><tessellate>1</tessellate><coordinates>${coords}</coordinates></LineString>
+    </Placemark>`;
+  }).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+  <name>Sträckkarta</name>
+${styles}
+${body}
+</Document>
+</kml>`;
+}
+function kmlColor(hex) {
+  const r = hex.slice(1, 3), g = hex.slice(3, 5), b = hex.slice(5, 7);
+  return 'ff' + b + g + r; // ABGR
+}
+function parseKML(text) {
+  const out = [];
+  const doc = new DOMParser().parseFromString(text, 'text/xml');
+  const pms = doc.getElementsByTagName('Placemark');
+  for (let i = 0; i < pms.length; i++) {
+    const pm = pms[i];
+    const nameEl = pm.getElementsByTagName('name')[0];
+    const name = nameEl ? nameEl.textContent : '';
+    const descEl = pm.getElementsByTagName('description')[0];
+    const desc = descEl ? descEl.textContent : '';
+    let type = null;
+    const data = pm.getElementsByTagName('Data');
+    for (let k = 0; k < data.length; k++) {
+      if ((data[k].getAttribute('name') || '').toLowerCase() === 'typ') type = data[k].getElementsByTagName('value')[0].textContent;
+    }
+    const ls = pm.getElementsByTagName('LineString')[0];
+    if (!ls) continue;
+    const cEl = ls.getElementsByTagName('coordinates')[0];
+    if (!cEl) continue;
+    const pts = cEl.textContent.trim().split(/\s+/).map(tok => {
+      const p = tok.split(',').map(Number);
+      return [p[1], p[0]];
+    }).filter(p => isFinite(p[0]) && isFinite(p[1]));
+    if (pts.length < 2) continue;
+    type = (type || '').toLowerCase();
+    if (!COLORS[type]) {
+      type = /borr/i.test(desc + name) ? 'borrning' : /befint/i.test(desc + name) ? 'befintlig' : 'schakt';
+    }
+    out.push({ name: name || 'Importerad', type, note: desc || '', pts });
+  }
+  return out;
+}
+
+/* ============================================================
+   ZIP (skriva: store, läsa: store + deflate via DecompressionStream)
+   ============================================================ */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(u8) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function zipWrite(files) {
+  // files: [{name, data:Uint8Array}]
+  const enc = new TextEncoder();
+  const chunks = [], central = [];
+  let offset = 0;
+  files.forEach(f => {
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+    const local = new Uint8Array(30 + name.length);
+    const dv = new DataView(local.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+    dv.setUint16(8, 0, true); dv.setUint16(10, 0, true); dv.setUint16(12, 0, true);
+    dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+    dv.setUint16(26, name.length, true); dv.setUint16(28, 0, true);
+    local.set(name, 30);
+    chunks.push(local, data);
+    const cd = new Uint8Array(46 + name.length);
+    const cv = new DataView(cd.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint16(12, 0, true); cv.setUint16(14, 0, true);
+    cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, name.length, true); cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true); cv.setUint16(36, 0, true); cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    cd.set(name, 46);
+    central.push(cd);
+    offset += local.length + data.length;
+  });
+  const cdSize = central.reduce((s, c) => s + c.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
+  return new Blob([...chunks, ...central, end], { type: 'application/zip' });
+}
+async function zipRead(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf);
+  // hitta EOCD
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= 0 && i > u8.length - 66000; i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('Inte en zip-fil');
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const out = {};
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true);
+    const compSize = dv.getUint32(p + 20, true);
+    const nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), commentLen = dv.getUint16(p + 32, true);
+    const localOff = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nameLen));
+    p += 46 + nameLen + extraLen + commentLen;
+    const lNameLen = dv.getUint16(localOff + 26, true), lExtraLen = dv.getUint16(localOff + 28, true);
+    const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    const comp = u8.subarray(dataStart, dataStart + compSize);
+    if (method === 0) out[name] = comp.slice();
+    else if (method === 8) {
+      const ds = new DecompressionStream('deflate-raw');
+      const stream = new Blob([comp]).stream().pipeThrough(ds);
+      out[name] = new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+  }
+  return out;
+}
+
+/* ============================================================
+   SHAPEFILE (skriv + läs)
+   ============================================================ */
+function shpWrite(lines) {
+  // PolyLine (typ 3), WGS84
+  const all = [];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const records = [];
+  lines.forEach(l => {
+    const pts = l.pts.map(p => [p[1], p[0]]); // x=lon, y=lat
+    let lminX = Infinity, lminY = Infinity, lmaxX = -Infinity, lmaxY = -Infinity;
+    pts.forEach(([x, y]) => { lminX = Math.min(lminX, x); lminY = Math.min(lminY, y); lmaxX = Math.max(lmaxX, x); lmaxY = Math.max(lmaxY, y); });
+    minX = Math.min(minX, lminX); minY = Math.min(minY, lminY); maxX = Math.max(maxX, lmaxX); maxY = Math.max(maxY, lmaxY);
+    records.push({ pts, bbox: [lminX, lminY, lmaxX, lmaxY] });
+  });
+  // innehåll per record: 4 + 32 + 4 + 4 + 4*n*16
+  const recBytes = records.map(r => 4 + 32 + 4 + 4 + 4 + r.pts.length * 16);
+  const totalLen = 100 + recBytes.reduce((s, b) => s + 8 + b, 0);
+  const buf = new ArrayBuffer(totalLen), dv = new DataView(buf);
+  let o = 0;
+  dv.setInt32(0, 9994, false); o = 24;
+  dv.setInt32(24, totalLen / 2, false);
+  dv.setInt32(28, 1000, false); dv.setInt32(32, 3, false);
+  dv.setFloat64(36, minX, true); dv.setFloat64(44, minY, true); dv.setFloat64(52, maxX, true); dv.setFloat64(60, maxY, true);
+  o = 100;
+  records.forEach((r, i) => {
+    dv.setInt32(o, i + 1, false); dv.setInt32(o + 4, recBytes[i] / 2, false); o += 8;
+    dv.setInt32(o, 3, true); o += 4;
+    dv.setFloat64(o, r.bbox[0], true); dv.setFloat64(o + 8, r.bbox[1], true);
+    dv.setFloat64(o + 16, r.bbox[2], true); dv.setFloat64(o + 24, r.bbox[3], true); o += 32;
+    dv.setInt32(o, 1, true); dv.setInt32(o + 4, r.pts.length, true); o += 8;
+    dv.setInt32(o, 0, true); o += 4;
+    r.pts.forEach(([x, y]) => { dv.setFloat64(o, x, true); dv.setFloat64(o + 8, y, true); o += 16; });
+  });
+  // SHX
+  const shx = new ArrayBuffer(100 + records.length * 8), sv = new DataView(shx);
+  new Uint8Array(shx).set(new Uint8Array(buf, 0, 100));
+  sv.setInt32(24, (100 + records.length * 8) / 2, false);
+  let off = 100;
+  records.forEach((r, i) => {
+    sv.setInt32(100 + i * 8, off / 2, false);
+    sv.setInt32(104 + i * 8, recBytes[i] / 2, false);
+    off += 8 + recBytes[i];
+  });
+  // DBF
+  const fields = [
+    { name: 'NAME', type: 'C', len: 80 },
+    { name: 'TYP', type: 'C', len: 20 },
+    { name: 'NOTE', type: 'C', len: 200 },
+    { name: 'LEN_M', type: 'N', len: 12, dec: 1 }
+  ];
+  const recLen = 1 + fields.reduce((s, f) => s + f.len, 0);
+  const dbfLen = 32 + 32 * fields.length + 1 + records.length * recLen + 1;
+  const dbf = new ArrayBuffer(dbfLen), du = new Uint8Array(dbf), dd = new DataView(dbf);
+  du[0] = 3; du[1] = 124; du[2] = 1; du[3] = 1;
+  dd.setUint32(4, records.length, true);
+  dd.setUint16(8, 32 + 32 * fields.length + 1, true);
+  dd.setUint16(10, recLen, true);
+  let fo = 32;
+  fields.forEach(f => {
+    const nm = f.name.padEnd(11, '\0');
+    for (let i = 0; i < 11; i++) du[fo + i] = nm.charCodeAt(i);
+    du[fo + 11] = f.type.charCodeAt(0);
+    du[fo + 16] = f.len;
+    du[fo + 17] = f.dec || 0;
+    fo += 32;
+  });
+  du[fo] = 0x0D; fo++;
+  lines.forEach(l => {
+    du[fo] = 0x20; fo++;
+    const put = (val, len) => { const s = String(val).slice(0, len).padEnd(len, ' '); for (let i = 0; i < len; i++) du[fo + i] = s.charCodeAt(i); fo += len; };
+    put(l.name || '', 80);
+    put(l.type || 'schakt', 20);
+    put(l.note || '', 200);
+    put(lineLength(l.pts).toFixed(1), 12);
+  });
+  du[fo] = 0x1A;
+  const prj = 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]]';
+  return {
+    shp: new Uint8Array(buf), shx: new Uint8Array(shx), dbf: new Uint8Array(dbf),
+    prj: new TextEncoder().encode(prj)
+  };
+}
+function shpRead(shpBuf, dbfBuf) {
+  const dv = new DataView(shpBuf), len = dv.getInt32(24, false) * 2;
+  let o = 100;
+  const geoms = [];
+  while (o < len) {
+    const contentLen = dv.getInt32(o + 4, false) * 2;
+    let p = o + 8;
+    const type = dv.getInt32(p, true);
+    p += 4;
+    if (type === 3 || type === 13 || type === 23) {
+      p += 32;
+      const numParts = dv.getInt32(p, true), numPoints = dv.getInt32(p + 4, true);
+      p += 8;
+      const parts = [];
+      for (let i = 0; i < numParts; i++) { parts.push(dv.getInt32(p, true)); p += 4; }
+      const pts = [];
+      for (let i = 0; i < numPoints; i++) {
+        const x = dv.getFloat64(p, true), y = dv.getFloat64(p + 8, true);
+        pts.push([y, x]); p += 16;
+      }
+      // dela upp i delar
+      for (let i = 0; i < parts.length; i++) {
+        const start = parts[i], end = i + 1 < parts.length ? parts[i + 1] : pts.length;
+        geoms.push(pts.slice(start, end));
+      }
+    }
+    o += 8 + contentLen;
+  }
+  // DBF
+  const attrs = [];
+  if (dbfBuf) {
+    const d = new DataView(dbfBuf), u = new Uint8Array(dbfBuf);
+    const nRec = d.getUint32(4, true), hdrLen = d.getUint16(8, true), recLen = d.getUint16(10, true);
+    const fields = [];
+    let p = 32;
+    while (u[p] !== 0x0D && p < hdrLen) {
+      let nm = '';
+      for (let i = 0; i < 11; i++) { const c = u[p + i]; if (c) nm += String.fromCharCode(c); }
+      fields.push({ name: nm, type: String.fromCharCode(u[p + 11]), len: u[p + 16] });
+      p += 32;
+    }
+    for (let r = 0; r < nRec; r++) {
+      const base = hdrLen + r * recLen + 1;
+      const rec = {};
+      let fp = base;
+      fields.forEach(f => {
+        let val = '';
+        for (let i = 0; i < f.len; i++) val += String.fromCharCode(u[fp + i]);
+        fp += f.len;
+        rec[f.name] = val.trim();
+      });
+      attrs.push(rec);
+    }
+  }
+  return geoms.map((g, i) => {
+    const a = attrs[i] || {};
+    let type = (a.TYP || a.TYP_TXT || a.TYPE || '').toLowerCase();
+    if (!COLORS[type]) type = /borr/i.test(type) ? 'borrning' : /befint/i.test(type) ? 'befintlig' : 'schakt';
+    return { name: a.NAME || a.NAMN || ('Sträcka ' + (i + 1)), type, note: a.NOTE || a.ANTECKNING || '', pts: g };
+  });
+}
+
+/* ============================================================
+   Import / export UI
+   ============================================================ */
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function exportAll(fmt) {
+  if (!state.lines.length) { alert('Inga sträckor att exportera.'); return; }
+  const stamp = new Date().toISOString().slice(0, 10);
+  if (fmt === 'kml') {
+    download(new Blob([toKML(state.lines)], { type: 'application/vnd.google-earth.kml+xml' }), `strackor_${stamp}.kml`);
+  } else if (fmt === 'kmz') {
+    const kml = new TextEncoder().encode(toKML(state.lines));
+    download(zipWrite([{ name: 'doc.kml', data: kml }]), `strackor_${stamp}.kmz`);
+  } else if (fmt === 'shp') {
+    const s = shpWrite(state.lines);
+    download(zipWrite([
+      { name: 'strackor.shp', data: s.shp }, { name: 'strackor.shx', data: s.shx },
+      { name: 'strackor.dbf', data: s.dbf }, { name: 'strackor.prj', data: s.prj }
+    ]), `strackor_${stamp}_shp.zip`);
+  }
+}
+async function importFile(file) {
+  const name = file.name.toLowerCase();
+  const buf = await file.arrayBuffer();
+  let lines = [];
+  try {
+    if (name.endsWith('.kml')) {
+      lines = parseKML(new TextDecoder().decode(buf));
+    } else if (name.endsWith('.kmz')) {
+      const files = await zipRead(buf);
+      const kmlName = Object.keys(files).find(n => n.toLowerCase().endsWith('.kml'));
+      if (!kmlName) throw new Error('Ingen KML i KMZ-filen');
+      lines = parseKML(new TextDecoder().decode(files[kmlName]));
+    } else if (name.endsWith('.zip') || name.endsWith('.shp')) {
+      let files;
+      if (name.endsWith('.shp')) files = { [file.name]: new Uint8Array(buf) };
+      else files = await zipRead(buf);
+      const shpName = Object.keys(files).find(n => n.toLowerCase().endsWith('.shp'));
+      if (!shpName) {
+        // kanske KMZ-liknande zip med kml
+        const kmlName = Object.keys(files).find(n => n.toLowerCase().endsWith('.kml'));
+        if (kmlName) lines = parseKML(new TextDecoder().decode(files[kmlName]));
+        else throw new Error('Hittade ingen .shp eller .kml i zip-filen');
+      } else {
+        const dbfName = Object.keys(files).find(n => n.toLowerCase().endsWith('.dbf'));
+        const shpBuf = files[shpName].buffer.slice(0);
+        const dbfBuf = dbfName ? files[dbfName].buffer.slice(0) : null;
+        lines = shpRead(shpBuf, dbfBuf);
+      }
+    } else {
+      throw new Error('Okänt filformat');
+    }
+  } catch (e) {
+    alert('Kunde inte läsa filen: ' + e.message);
+    return;
+  }
+  if (!lines.length) { alert('Inga linjer hittades i filen.'); return; }
+  lines.forEach(l => { l.id = state.nextId++; l.pts = l.pts; });
+  state.lines = state.lines.concat(lines);
+  save(); render(); fitAll();
+  hint(`Importerade ${lines.length} sträckor`, 2500);
+}
+function fitAll() {
+  if (!state.lines.length) return;
+  const all = [];
+  state.lines.forEach(l => l.pts.forEach(p => all.push(p)));
+  if (all.length) map.fitBounds(L.latLngBounds(all).pad(0.2));
+}
+
+/* ---------- exportmeny ---------- */
+function exportDialog() {
+  const wrap = L.DomUtil.create('div', '');
+  const html = `
+    <div style="min-width:230px">
+      <b>Exportera</b>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+        <button id="ex-kml">KML (.kml)</button>
+        <button id="ex-kmz">KMZ (.kmz)</button>
+        <button id="ex-shp">Shapefile (.zip)</button>
+      </div>
+    </div>`;
+  L.popup().setLatLng(map.getCenter()).setContent(html).openOn(map);
+  setTimeout(() => {
+    ['kml', 'kmz', 'shp'].forEach(f => {
+      const b = document.getElementById('ex-' + f);
+      if (b) b.onclick = () => { exportAll(f); map.closePopup(); };
+    });
+  }, 50);
+}
+
+/* ---------- init ---------- */
+function boot() {
+  initMap();
+  initBgControls();
+  load();
+  render();
+  if (state.lines.length) fitAll();
+  document.getElementById('btnNew').onclick = startDraw;
+  document.getElementById('btnImport').onclick = () => document.getElementById('fileIn').click();
+  document.getElementById('btnExport').onclick = exportDialog;
+  document.getElementById('btnFit').onclick = fitAll;
+  document.getElementById('svClose').onclick = closeStreetView;
+  document.getElementById('svHead').oninput = e => svSetHeading(+e.target.value);
+  document.getElementById('btnSV').onclick = () => {
+    if (svOpen) { closeStreetView(); return; }
+    hint('Klicka på kartan där du vill se Street View', 3000);
+    const once = e => {
+      map.off('click', once);
+      hideHint();
+      openStreetView(e.latlng, 0, 'Street View');
+    };
+    map.on('click', once);
+  };
+  document.getElementById('fileIn').onchange = e => { if (e.target.files[0]) { importFile(e.target.files[0]); e.target.value = ''; } };
+  ['schakt', 'borrning', 'befintlig'].forEach(t => {
+    document.getElementById('f-' + t).onchange = () => render();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { if (state.mode === 'draw') cancelDraw(); if (state.mode === 'edit') finishEdit(); }
+  });
+  window.__app = { state, render, save, toKML, parseKML, shpWrite, shpRead, zipWrite, zipRead, exportAll, importFile };
+}
+boot();
+</script>
+</body>
+</html>
